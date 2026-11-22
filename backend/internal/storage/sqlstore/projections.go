@@ -231,6 +231,11 @@ func (s *Store) ListHorsesPage(ctx context.Context, keyMs int64, id string, limi
 		q += " WHERE"
 	}
 	q += cond + ` ORDER BY created_at, id`
+	if limit > 0 {
+		// limit+1 строка — как в ListObservationsPage/ListBlobsPage: по ней
+		// узнаём о продолжении, лишний запрос не нужен.
+		q += fmt.Sprintf(" LIMIT %d", limit+1)
+	}
 	rows, err := s.query(ctx, q, args...)
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("sqlstore: list horses: %w", err)

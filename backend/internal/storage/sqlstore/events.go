@@ -81,9 +81,10 @@ func (s *Store) GetEvents(ctx context.Context, cursor storage.Cursor, limit int)
 type summaryCache struct {
 	mu sync.Mutex
 	// invalidSeq — число инвалидаций; снапшот считается валидным, только пока
-	// его seq равен текущему. Гонка «чтение пересчитало до коммита Append, а
-	// закоммитило валидность после» закрыта: инвалидация происходит в tx, и
-	// любой снапшот, снятый до неё, отбрасывается (seq разошлись).
+	// его seq равен текущему. Append инвалидирует внутри tx (до коммита), а
+	// RunInTx — ещё раз после COMMIT: снапшот, снятый между инвалидацией и
+	// коммитом, закэшировал бы пред-коммитное значение, и повторная
+	// инвалидация его отбрасывает. TTL страхует остальные окна.
 	invalidSeq uint64
 	// Части сводки независимы: заполнение часов не должно «омолаживать» count
 	// (и наоборот), поэтому у каждой части своё время снятия. validSeq —
@@ -118,12 +119,20 @@ func (c *summaryCache) freshCount() (int64, bool) {
 	return c.count, ok
 }
 
-// freshClock — годен ли кэш векторных часов.
+// freshClock — годен ли кэш векторных часов. Возвращает копию map: вызыватель
+// (sync engine) мог бы мутировать внутренний кэш через ссылку.
 func (c *summaryCache) freshClock() (storage.VectorClock, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ok := c.clock != nil && c.clockValidSeq == c.invalidSeq && time.Since(c.clockAt) < summaryCacheTTL
-	return c.clock, ok
+	if !ok {
+		return nil, false
+	}
+	out := make(storage.VectorClock, len(c.clock))
+	for k, v := range c.clock {
+		out[k] = v
+	}
+	return out, true
 }
 
 // fillCount / fillClock записывают пересчитанные значения, если за время

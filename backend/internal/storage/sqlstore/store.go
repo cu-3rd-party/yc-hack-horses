@@ -96,6 +96,11 @@ func (s *Store) RunInTx(ctx context.Context, fn func(tx *Store) error) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("sqlstore: commit: %w", err)
 	}
+	// Инвалидация кэша сводки ПОСЛЕ коммита: Append инвалидирует внутри tx,
+	// но читатель между инвалидацией и COMMIT мог снять снапшот и закэшировать
+	// пред-коммитное значение как свежее. Повторная инвалидация после коммита
+	// отбрасывает и такие снапшоты (seq разошлись).
+	inner.invalidateSummary()
 	return nil
 }
 
