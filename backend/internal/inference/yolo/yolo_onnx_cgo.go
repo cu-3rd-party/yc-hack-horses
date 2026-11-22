@@ -33,6 +33,9 @@ import (
 // (ADR-0012: человек вводит признаки сам).
 type Engine struct {
 	cfg Config
+	// fusionCfg — внешние коэффициенты скоринга ReID; nil — сырой скор.
+	// Читается после New/SetFusionConfig до старта обработки, мутации нет.
+	fusionCfg   *reid.FusionConfig
 
 	life        sync.RWMutex
 	reidOnce    sync.Once
@@ -49,6 +52,13 @@ type Engine struct {
 }
 
 // New создаёт движок. Загрузка модели отложена до первого вызова.
+// SetFusionConfig включает внешние коэффициенты скоринга (калибровка,
+// веса фьюжна, open-set порог). Вызывать до начала обработки запросов.
+func (e *Engine) SetFusionConfig(fc *reid.FusionConfig) { e.fusionCfg = fc }
+
+// FusionConfig возвращает активные коэффициенты (nil — не заданы).
+func (e *Engine) FusionConfig() *reid.FusionConfig { return e.fusionCfg }
+
 func New(cfg Config) *Engine {
 	if cfg.ConfThreshold <= 0 || cfg.ConfThreshold >= 1 {
 		cfg.ConfThreshold = DefaultConfThreshold
@@ -59,7 +69,7 @@ func New(cfg Config) *Engine {
 	if cfg.Delegate == nil {
 		cfg.Delegate = NewHistogramDelegate()
 	}
-	return &Engine{cfg: cfg}
+	return &Engine{cfg: cfg, fusionCfg: cfg.FusionConfig}
 }
 
 // ensureSession лениво инициализирует onnxruntime и сессию модели.

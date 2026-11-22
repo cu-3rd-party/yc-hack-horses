@@ -26,6 +26,9 @@ type Config struct {
 	// выключено: старое поведение (только raw) сохраняется для безопасного
 	// деплоя; masked-эмбеддинг попадает в MaskedEmbedding.
 	DualVariant bool
+	// FusionConfig — внешние коэффициенты скоринга (см. reid.FusionConfig).
+	// nil — сырой фьюжн-скор (дефолт, поведение без калибровки).
+	FusionConfig *reid.FusionConfig
 }
 
 type InstanceEmbedding struct {
